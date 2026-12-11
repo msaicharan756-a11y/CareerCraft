@@ -4,7 +4,9 @@ import {
   Download, Trash2, WandSparkles, BriefcaseBusiness, GraduationCap,
   ChevronRight, Menu, X, Search, CheckCircle2, AlertCircle
 } from "lucide-react";
-import { normalizeUser, request, signIn, signOut, signUp, supabase } from "./api";
+import { analyzeResume as analyzeResumeDraft, deleteResume as deleteResumeRecord, generateCoverLetter,
+getStats, listResumes, normalizeUser, saveResume as saveResumeRecord,
+signIn, signOut, signUp, supabase } from "./api";
 
 const emptyResume = {
   title: "My Resume", full_name: "", email: "", phone: "", location: "",
@@ -60,7 +62,7 @@ function App() {
 
   async function loadData() {
     try {
-      const [r, s] = await Promise.all([request("/resumes"), request("/tools/stats")]);
+      const [r, s] = await Promise.all([listResumes(), getStats()]);
       setResumes(r); setStats(s);
     } catch (e) { flash(e.message); }
   }
@@ -104,9 +106,7 @@ function App() {
   async function saveResume(e) {
     e.preventDefault(); setBusy(true);
     try {
-      const saved = await request(editingId ? `/resumes/${editingId}` : "/resumes", {
-        method: editingId ? "PUT" : "POST", body: JSON.stringify(resume)
-      });
+      const saved = await saveResumeRecord(resume, editingId);
       await loadData(); setResume({ ...emptyResume, ...saved }); setEditingId(saved.id);
       flash("Resume saved successfully.");
     } catch (e) { flash(e.message); }
@@ -115,13 +115,13 @@ function App() {
 
   async function deleteResume(id) {
     if (!window.confirm("Delete this resume?")) return;
-    try { await request(`/resumes/${id}`, { method: "DELETE" }); await loadData(); flash("Resume deleted."); }
+    try { await deleteResumeRecord(id); await loadData(); flash("Resume deleted."); }
     catch (e) { flash(e.message); }
   }
 
   async function analyzeResume() {
     setBusy(true);
-    try { setAnalysis(await request("/tools/analyze", { method: "POST", body: JSON.stringify(resume) })); }
+    try { setAnalysis(analyzeResumeDraft(resume)); }
     catch (e) { flash(e.message); }
     finally { setBusy(false); }
   }
@@ -129,10 +129,7 @@ function App() {
   async function generateLetter(e) {
     e.preventDefault(); setBusy(true);
     try {
-      const data = await request("/tools/cover-letter", {
-        method: "POST",
-        body: JSON.stringify({ ...letterForm, name: user?.name })
-      });
+      const data = await generateCoverLetter({ ...letterForm, name: user?.name });
       setLetter(data.content); await loadData();
     } catch (e) { flash(e.message); }
     finally { setBusy(false); }
