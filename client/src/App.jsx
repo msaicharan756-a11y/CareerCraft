@@ -4,7 +4,7 @@ import {
   Download, Trash2, WandSparkles, BriefcaseBusiness, GraduationCap,
   ChevronRight, Menu, X, Search, CheckCircle2, AlertCircle
 } from "lucide-react";
-import { request } from "./api";
+import { normalizeUser, request, signIn, signOut, signUp, supabase } from "./api";
 
 const emptyResume = {
   title: "My Resume", full_name: "", email: "", phone: "", location: "",
@@ -47,6 +47,17 @@ function App() {
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [mobileOpen]);
 
+  useEffect(() => {
+    if (!supabase) return undefined;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextUser = normalizeUser(session?.user);
+      setUser(nextUser);
+      if (nextUser) localStorage.setItem("careercraft_user", JSON.stringify(nextUser));
+      else localStorage.removeItem("careercraft_user");
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
   async function loadData() {
     try {
       const [r, s] = await Promise.all([request("/resumes"), request("/tools/stats")]);
@@ -59,16 +70,24 @@ function App() {
   async function submitAuth(e) {
     e.preventDefault(); setBusy(true);
     try {
-      const data = await request(`/auth/${authMode}`, { method: "POST", body: JSON.stringify(auth) });
-      localStorage.setItem("careercraft_token", data.token);
+      const data = authMode === "login" ? await signIn(auth) : await signUp(auth);
+      if (data.requiresEmailConfirmation) {
+        setAuthMode("login");
+        flash("Check your email to confirm your account, then sign in.");
+        return;
+      }
       localStorage.setItem("careercraft_user", JSON.stringify(data.user));
       setUser(data.user); flash(`Welcome${data.user.name ? `, ${data.user.name}` : ""}!`);
     } catch (e) { flash(e.message); }
     finally { setBusy(false); }
   }
 
-  function logout() {
-    localStorage.removeItem("careercraft_token");
+  async function logout() {
+    try {
+      if (supabase) await signOut();
+    } catch (e) {
+      flash(e.message);
+    }
     localStorage.removeItem("careercraft_user");
     setUser(null); setPage("dashboard"); setResumes([]);
   }

@@ -1,15 +1,25 @@
-const jwt = require("jsonwebtoken");
+const { authClient, createUserClient } = require("../config/supabase");
 
-module.exports = function auth(req, res, next) {
+module.exports = async function auth(req, res, next) {
   const header = req.headers.authorization || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) return res.status(401).json({ message: "Please log in first." });
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = { id: decoded.id, name: decoded.name, email: decoded.email };
+    const { data, error } = await authClient.auth.getUser(token);
+    if (error && (error.status === 401 || error.status === 403)) {
+      return res.status(401).json({ message: "Your session is invalid. Please log in again." });
+    }
+    if (error) return next(error);
+    if (!data.user) return res.status(401).json({ message: "Your session is invalid. Please log in again." });
+    req.user = {
+      id: data.user.id,
+      name: data.user.user_metadata?.name || "",
+      email: data.user.email || ""
+    };
+    req.supabase = createUserClient(token);
     next();
-  } catch {
-    return res.status(401).json({ message: "Your session is invalid. Please log in again." });
+  } catch (error) {
+    next(error);
   }
 };

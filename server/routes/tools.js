@@ -1,5 +1,4 @@
 const express = require("express");
-const db = require("../config/db");
 const auth = require("../middleware/auth");
 const router = express.Router();
 router.use(auth);
@@ -32,19 +31,26 @@ router.post("/cover-letter", async (req, res, next) => {
     const { jobTitle, company, name, skills, experience } = req.body;
     if (!jobTitle?.trim() || !company?.trim()) return res.status(400).json({ message: "Job title and company are required." });
     const letter = `Dear Hiring Manager,\n\nI am writing to express my interest in the ${jobTitle} position at ${company}. I am enthusiastic about the opportunity to contribute, learn and grow with your team.\n\n${experience?.trim() ? `Through my experience in ${experience.trim()}, I have developed practical skills and a thoughtful approach to solving problems.` : "Through my academic work and personal projects, I have developed a strong foundation and a willingness to take on new challenges."} ${skills?.trim() ? `My relevant skills include ${skills.trim()}.` : "I am eager to apply my skills and continue developing professionally."}\n\nI would welcome the opportunity to discuss how my background and motivation align with your needs. Thank you for your time and consideration.\n\nSincerely,\n${name?.trim() || "Your Name"}`;
-    await db.execute(
-      "INSERT INTO cover_letters (user_id, job_title, company, content) VALUES (?, ?, ?, ?)",
-      [req.user.id, jobTitle.trim(), company.trim(), letter]
-    );
+    const { error } = await req.supabase.from("cover_letters").insert({
+      user_id: req.user.id,
+      job_title: jobTitle.trim(),
+      company: company.trim(),
+      content: letter
+    });
+    if (error) return next(error);
     res.json({ content: letter, note: "Starter template generated. Personalize it before applying." });
   } catch (error) { next(error); }
 });
 
 router.get("/stats", async (req, res, next) => {
   try {
-    const [[resumeCount]] = await db.execute("SELECT COUNT(*) AS total FROM resumes WHERE user_id = ?", [req.user.id]);
-    const [[letterCount]] = await db.execute("SELECT COUNT(*) AS total FROM cover_letters WHERE user_id = ?", [req.user.id]);
-    res.json({ resumes: resumeCount.total, coverLetters: letterCount.total });
+    const [resumeCount, letterCount] = await Promise.all([
+      req.supabase.from("resumes").select("id", { count: "exact", head: true }).eq("user_id", req.user.id),
+      req.supabase.from("cover_letters").select("id", { count: "exact", head: true }).eq("user_id", req.user.id)
+    ]);
+    if (resumeCount.error) return next(resumeCount.error);
+    if (letterCount.error) return next(letterCount.error);
+    res.json({ resumes: resumeCount.count || 0, coverLetters: letterCount.count || 0 });
   } catch (error) { next(error); }
 });
 

@@ -1,89 +1,73 @@
 # CareerCraft — Resume & Career Builder
 
-CareerCraft is a React + Vite frontend with an Express/MySQL backend.
+CareerCraft uses a React + Vite frontend, Supabase Auth and Postgres, and a small Express API. Supabase owns authentication and database access; the Express API uses each caller's Supabase access token and row-level security. No Supabase service-role key is used by this app.
 
-## Included features
+## Features
 
-- Account registration and login (bcrypt password hashing + JWT sessions)
-- Personal dashboard and resume statistics
-- Create, edit, list and delete resumes
+- Supabase email/password registration and sign-in
+- Per-user resume create, edit, list and delete
 - Live resume preview and browser Print / Save as PDF
-- Rule-based resume feedback (not a real AI model)
-- Cover-letter starter generator (not a real AI model)
-- Career guide and responsive layout
+- Rule-based resume feedback and cover-letter starter generator
+- Responsive dashboard and career guide
 
 ## Requirements
 
 - Node.js LTS
-- MySQL 8+
-- VS Code (recommended)
+- A Supabase project
 
-## 1. Set up the database
+## 1. Configure Supabase
 
-Open MySQL Workbench and run `database/schema.sql`. This creates the `careercraft` database and its tables.
+1. Create a Supabase project.
+2. In the Supabase SQL Editor, run [`database/schema.sql`](./database/schema.sql). It creates the resume and cover-letter tables, enables row-level security, and restricts each account to its own rows.
+3. In **Authentication → URL Configuration**, add `http://localhost:5173` to the redirect URLs. Add your production frontend URL after deploying.
+4. Copy the Project URL and anon/public key from **Project Settings → API**. The anon/public key is expected to be used by the browser; never put a `service_role` or secret key in frontend code.
 
-## 2. Configure and start the backend
-
-Open a terminal in VS Code:
+## 2. Configure and run the API
 
 ```powershell
-cd CareerCraft/server
+cd server
 copy .env.example .env
+npm install
 ```
 
-Edit `server/.env` and set your MySQL credentials and a long random JWT secret. Example:
-
-```env
-PORT=5000
-CLIENT_URL=http://localhost:5173
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=your_mysql_password
-DB_NAME=careercraft
-JWT_SECRET=replace_with_a_long_random_secret
-```
-
-Then run:
+Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `server/.env`, then start the API:
 
 ```powershell
+npm run dev
+```
+
+The API listens at `http://localhost:5000`. It validates Supabase access tokens and accesses rows with the user's token, so Postgres row-level security remains active.
+
+## 3. Configure and run the frontend
+
+In another terminal:
+
+```powershell
+cd client
+copy .env.example .env
 npm install
 npm run dev
 ```
 
-Keep this terminal open. The API runs at `http://localhost:5000`.
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `client/.env`. The Vite development server proxies `/api` to the local Express API.
 
-## 3. Start the frontend
+## Deployment
 
-Open a **second** terminal:
+Supabase provides the database and authentication; deploy the Vite frontend and Express API as separate services. For example:
 
-```powershell
-cd CareerCraft/client
-npm install
-npm run dev
-```
+- Frontend: Vercel or Netlify, with the build root set to `client`, build command `npm run build`, and output directory `dist`.
+- API: a Node.js host such as Render or Railway, with its root set to `server`, start command `npm start`, and environment variables from `server/.env.example`.
+- Set frontend `VITE_API_URL` to the deployed API base ending in `/api`. Set API `CLIENT_URL` to the deployed frontend origin.
+- Add the deployed frontend URL to Supabase's authentication redirect URLs.
 
-Open the local URL printed by Vite (normally `http://localhost:5173`).
+Keep all environment files and secrets out of GitHub. The public anon key is designed for browser use and is protected by the database policies; never expose a service-role or secret key.
 
-The Vite development server proxies `/api` requests to `http://localhost:5000`, so the frontend and backend should both be running.
+## Existing MySQL data
 
-## 4. First use
+This migration changes the application schema and authentication provider; it does not copy existing MySQL rows or password hashes. Existing users should register again through Supabase Auth. If the previous MySQL database contains resume data, migrate those rows separately and map each `user_id` to the corresponding new Supabase Auth user ID. The previous schema is retained as [`database/mysql_legacy_schema.sql`](./database/mysql_legacy_schema.sql) for reference.
 
-1. Choose **Create account** on the sign-in screen.
-2. Register with your name, email and a password of at least 6 characters.
-3. Create a resume in Resume Builder.
-4. Use **Analyze resume** for rule-based suggestions.
-5. Use **Print / Save PDF** to export your resume.
+## Notes
 
-## Troubleshooting
-
-- **Blank page / missing stylesheet:** `client/src/main.jsx` imports `./styles.css`. Keep `styles.css` in the same `src` folder. This project does not require `index.css`.
-- **API cannot be reached:** Start the backend in its own terminal and confirm it says `CareerCraft API running at http://localhost:5000`.
-- **Database not connected / login fails:** Start MySQL, run `database/schema.sql`, and check the values in `server/.env`.
-- **Port 5173 or 5000 is busy:** Stop the other process using that port or change the relevant port and proxy target together.
-
-## Important
-
-The resume analyzer and cover-letter generator use transparent rule-based/demo logic. They do not call an AI service. To add a real AI provider, implement it on the server and keep API keys in server-side environment variables.
-
-Before public deployment, add HTTPS, rate limiting, robust validation, password reset, automated tests, privacy controls and production secret management. Do not commit `.env`.
+- The resume analyzer and cover-letter generator use transparent rule-based/demo logic, not an AI model.
+- The Express API health endpoint is `GET /api/health`.
+- Do not commit `.env` files or Supabase secrets.
