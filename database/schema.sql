@@ -43,8 +43,8 @@ for each row execute function public.set_updated_at();
 alter table public.resumes enable row level security;
 alter table public.cover_letters enable row level security;
 
-revoke all on table public.resumes from anon;
-revoke all on table public.cover_letters from anon;
+revoke all on table public.resumes from public, anon, authenticated;
+revoke all on table public.cover_letters from public, anon, authenticated;
 grant select, insert, update, delete on table public.resumes to authenticated;
 grant select, insert, update, delete on table public.cover_letters to authenticated;
 
